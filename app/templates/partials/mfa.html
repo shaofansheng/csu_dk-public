@@ -1,0 +1,30 @@
+<section class="card" id="form-card">
+  <h2><span>学校短信认证</span></h2>
+  <p>学号尾号：{{ mfa_pending.username_tail }}。学校要求本人进行短信认证，完成验证后才会保存账号。</p>
+  <p>点击下方按钮向学校请求验证码，短信将发往学校账号绑定的手机。</p>
+  <form hx-post="/ui/mfa/send" hx-target="#form-card" hx-swap="outerHTML">
+    <input type="hidden" name="challengeId" value="{{ mfa_pending.challenge_id }}">
+    <button type="submit">{{ "重新获取学校短信验证码" if mfa_pending.sent else "获取学校短信验证码" }}</button>
+  </form>
+  {% if mfa_pending.sent %}
+  <p>已请求发送短信；如已收到验证码，可直接填写。{% if mfa_pending.retry_after %}再次获取需间隔约 {{ mfa_pending.retry_after }} 秒。{% endif %}</p>
+  {% endif %}
+  <form hx-post="/ui/mfa/complete" hx-target="#form-card" hx-swap="outerHTML">
+    <input type="hidden" name="challengeId" value="{{ mfa_pending.challenge_id }}">
+    <div class="fieldblock">
+      <div class="fieldrow">
+        <label>学校短信验证码
+          <input name="code" type="text" inputmode="numeric" autocomplete="one-time-code"
+                 required pattern="[0-9]{4,8}" minlength="4" maxlength="8" placeholder="输入短信中的 4–8 位数字">
+        </label>
+        <button type="submit">完成认证并保存账号</button>
+      </div>
+      <p class="msg {{ msg_kind }}" role="status">{{ msg or '' }}</p>
+    </div>
+  </form>
+  <p>当前认证还可使用约 {{ mfa_pending.expires_in }} 秒（以本次页面加载时为准）。过期后请重新添加账号。</p>
+  <form hx-post="/ui/mfa/cancel" hx-target="#form-card" hx-swap="outerHTML">
+    <input type="hidden" name="challengeId" value="{{ mfa_pending.challenge_id }}">
+    <button type="submit" class="plain">取消认证，重新填写</button>
+  </form>
+</section>

@@ -1,0 +1,15 @@
+[Unit]
+Description=Private CSU check-in service
+
+[Service]
+Type=simple
+WorkingDirectory=%h/csu-dk-private/app
+EnvironmentFile=%h/csu-dk-private/server.env
+ExecStart=%h/csu-dk-private/app/.venv/bin/python -u -m app
+UMask=0077
+Restart=on-failure
+RestartSec=20
+StandardOutput=append:%h/csu-dk-private/data/server.log
+StandardError=append:%h/csu-dk-private/data/server.log
+
+# Intentionally no [Install] section: start manually; do not enable at boot.

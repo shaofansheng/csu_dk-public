@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}登录 · 妙妙道具{% endblock %}
+{% block body_class %}center{% endblock %}
+{% block content %}
+<main class="card login">
+  {% if dev_code_in_browser %}
+  <h1>妙妙道具 · 本地个人版</h1>
+  <p class="muted">本地管理账号为 local@example.com，无需真实邮箱。点击「获取验证码」后，本机页面会显示验证码。</p>
+  <p class="muted">使用本机当前网络连接学校系统；若网络访问受限，可连接学校 VPN 后再试。添加账号成功后会启用自动打卡，可在账号列表中暂停。</p>
+  {% else %}
+  <h1>妙妙道具 · 服务器个人版</h1>
+  <p class="muted">管理账号为 local@example.com。点击「获取验证码」后，未配置邮件服务时请通过 SSH 查看服务器日志中的管理验证码，再填入下方；网页不会显示该验证码。</p>
+  <p class="muted">学校账号和登录凭据加密保存在服务器上。添加账号成功后会启用自动打卡，可在账号列表中暂停。学校短信二次认证仍需本人完成。</p>
+  {% endif %}
+  {% include "partials/login_form.html" %}
+</main>
+<script src="/static/login.js"></script>
+{% endblock %}
