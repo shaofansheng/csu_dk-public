@@ -4,6 +4,7 @@ from __future__ import annotations
 import http.cookiejar
 import json
 import re
+import time
 from collections.abc import Callable
 from urllib.parse import quote
 
@@ -195,9 +196,18 @@ class ZhxgClient:
         return self.post("/qxj-padkglxx/jcqqwzsjsfndk", {"paramsData": {"jd": jd, "wd": wd, "dklb": dklb}})
 
     def submit_dk(self, jd: float, wd: float, dkbc: str, dkdz: str = "", smsy: str = "", smfj: str = "",
-                  sfwcdk: int = 0) -> dict:
+                  sfwcdk: int = 0, dk_nonce: str = "", dwsj: int | None = None,
+                  accuracy: float = 18.0, dwly: str = "navigator",
+                  dksf: str = "", dkcs: str = "", wx_code: str = "") -> dict:
         return self.post("/qxj-padkglxx/xspadk", {
-            "jd": jd, "wd": wd, "dkbc": dkbc, "dkdz": dkdz, "smsy": smsy, "smfj": smfj, "sfwcdk": sfwcdk,
+            "jd": jd, "wd": wd, "dkbc": dkbc, "dkdz": dkdz,
+            "smsy": smsy, "smfj": smfj, "sfwcdk": sfwcdk,
+            "dksf": dksf, "dkcs": dkcs,
+            "dkNonce": dk_nonce,
+            "accuracy": accuracy,
+            "dwsj": dwsj if dwsj is not None else int(time.time() * 1000),
+            "dwly": dwly,
+            "wxCode": wx_code,
         })
 
     def month_stats(self, rq: str, dklb: str = "PA") -> dict:

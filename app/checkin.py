@@ -1,6 +1,7 @@
 """打卡引擎：登录态维护 + 执行一次打卡。"""
 from __future__ import annotations
 
+import random
 import threading
 import time
 from datetime import timedelta
@@ -54,6 +55,21 @@ _AUTH_MESSAGE_MARKERS = ("未登陆", "未登录")
 
 class _SessionExpiredError(RuntimeError):
     """提交阶段遇到学校返回未登录，可重登后重试一次。"""
+
+
+class _NonceExpiredError(RuntimeError):
+    """提交阶段遇到学校返回票据失效（请刷新页面后重新打卡），可刷新状态后重试一次。"""
+
+
+def _server_timestamp_ms(data: dict) -> int:
+    fwqsj = data.get("fwqsj")
+    try:
+        ts = int(float(fwqsj))
+        if ts > 0:
+            return ts
+    except (TypeError, ValueError):
+        pass
+    return int(time.time() * 1000)
 
 
 def _is_auth_response(response: dict) -> bool:
@@ -624,7 +640,16 @@ def _submit_other(client: ZhxgClient, account: dict, data: dict,
 def _submit_at(client: ZhxgClient, account: dict, data: dict, dklb: str,
                coord: tuple[float, float], name: str) -> tuple[CheckinStatus, str, str | None] | None:
     try:
-        result = client.submit_dk(jd=coord[0], wd=coord[1], dkbc=data.get("dkbc") or "", dkdz=name)
+        result = client.submit_dk(
+            jd=coord[0],
+            wd=coord[1],
+            dkbc=data.get("dkbc") or "",
+            dkdz=name,
+            dk_nonce=str(data.get("dkNonce") or ""),
+            dwsj=_server_timestamp_ms(data),
+            accuracy=round(random.uniform(12.0, 28.0), 1),
+            dwly="navigator",
+        )
     except (requests.RequestException, TimeoutError, ConnectionError, ExitUnreachableError) as error:
         log_event("checkin.submit_unknown", level="warning", account_id=account["id"],
                   detail=scrub_detail(str(error)))
@@ -632,7 +657,10 @@ def _submit_at(client: ZhxgClient, account: dict, data: dict, dklb: str,
     if result.get("code") != OK_CODE:
         if _is_auth_response(result):
             raise _SessionExpiredError(result.get("message") or "未登录")
-        raise RuntimeError(f"提交失败：{result.get('message') or str(result)[:160]}")
+        msg = str(result.get("message") or "")
+        if "请刷新页面" in msg:
+            raise _NonceExpiredError(msg)
+        raise RuntimeError(f"提交失败：{msg or str(result)[:160]}")
     confirmed, dksj = _read_submit_result(client, account["id"], dklb)
     if confirmed:
         return CheckinStatus.SUCCESS, f"打卡成功（{dksj}）", dksj
@@ -887,12 +915,16 @@ def _attempt(account: AccountRow | dict, trigger: str) -> CheckinResult:
             persist_state(account["id"], client)
             try:
                 outcome = _submit(client, account, data, dklb)
-            except _SessionExpiredError:
-                # 提交瞬间遇到学校返回未登录，重登换新 token 后再试一次。
-                client = _login(account, entry=ENTRY_CHECKIN)
+            except (_SessionExpiredError, _NonceExpiredError) as submit_error:
+                # 提交瞬间遇到未登录或票据失效，按需重登并重新拉取最新 dkNonce 后再试一次。
+                if isinstance(submit_error, _SessionExpiredError):
+                    client = _login(account, entry=ENTRY_CHECKIN)
+                refreshed, dklb = _query_status(client, dklb, account)
+                if str(refreshed.get("code") or "") == OK_CODE and isinstance(refreshed.get("data"), dict):
+                    data = refreshed["data"]
                 try:
                     outcome = _submit(client, account, data, dklb)
-                except _SessionExpiredError as retry_error:
+                except (_SessionExpiredError, _NonceExpiredError) as retry_error:
                     raise RuntimeError(f"提交失败：{retry_error}") from None
             if outcome is None:
                 return _defer_verification(account, run_at, trigger, dklb)

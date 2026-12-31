@@ -1746,3 +1746,42 @@ def test_daily_random_delay_defers_ready_until_target(user, monkeypatch):
     assert scheduler._ready(account, datetime(2026, 12, 23, 20, 30, 19)) is False  # noqa: DTZ001
     assert scheduler._ready(account, datetime(2026, 12, 23, 20, 30, 20)) is True   # noqa: DTZ001
     scheduler.reset_daily_delays()
+
+
+def test_submit_passes_dk_nonce_and_retries_on_stale_nonce(user, monkeypatch):
+    statuses = [
+        {"kdk": True, "dkbc": "BC1", "dkNonce": "nonce-old", "fwqsj": 1798705000000},
+        {"kdk": True, "dkbc": "BC1", "dkNonce": "nonce-fresh", "fwqsj": 1798705005000},
+    ]
+    client = EngineClient(
+        statuses[0],
+        location={"canDk": True, "yxMc": "测试楼"},
+        after={"sfydk": 1, "dksj": "2026-12-31 20:30:05"},
+    )
+    account = engine_account(user, monkeypatch, client, jd=112.9, wd=28.1)
+    seen_nonces = []
+    status_calls = {"n": 0}
+
+    def dk_status(dklb="PA"):
+        if client.submitted is not None:
+            return {"code": "200", "data": client._after}
+        idx = min(status_calls["n"], len(statuses) - 1)
+        status_calls["n"] += 1
+        return {"code": "200", "data": statuses[idx]}
+
+    def submit_dk(**kwargs):
+        seen_nonces.append((kwargs.get("dk_nonce"), kwargs.get("dwsj"), kwargs.get("dwly")))
+        if kwargs.get("dk_nonce") == "nonce-old":
+            return {"code": "500", "message": "请刷新页面后重新打卡", "data": None}
+        client.submitted = kwargs
+        return {"code": "200", "message": "ok"}
+
+    client.dk_status = dk_status
+    client.submit_dk = submit_dk
+
+    result = engine_status(account)
+    assert result["status"] == "success"
+    assert seen_nonces == [
+        ("nonce-old", 1798705000000, "navigator"),
+        ("nonce-fresh", 1798705005000, "navigator"),
+    ]
